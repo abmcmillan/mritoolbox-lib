@@ -9,12 +9,17 @@ import {
   DATABASE,
   InvalidInputError,
   RAW_DATABASE,
+  compareProtocols,
   createFitter,
+  doubleInversionTimes,
   ernstAngleDeg,
   fitCurve,
   fitVoxels,
+  inversionMz,
+  nullingTime,
   optimiseContrast,
   searchDatabase,
+  shiftFrequency,
   simulateMprageImage,
 } from '../../dist/index.js';
 
@@ -71,10 +76,26 @@ test('curve fitting and pixel-wise mapping recover T2', () => {
   close(out[0], 85, 3);
   close(out[5], 85, 3);
   close(out[6] / out[1], 0.5, 4);
-  assert.throws(
-    () => fitCurve({ model: 't2', x: [-10, 20, 40], y: [9, 8, 7] }),
-    InvalidInputError,
-  );
+  assert.throws(() => fitCurve({ model: 't2', x: [-10, 20, 40], y: [9, 8, 7] }), InvalidInputError);
+});
+
+test('inversion times null, and the shift and SNR rules hold', () => {
+  close(nullingTime(1000, { tr: Infinity }), 1000 * Math.LN2, 9);
+  const sequence = { tr: 9000, readout: 300 };
+  const { between, second } = doubleInversionTimes([4300, 830], sequence);
+  for (const t1 of [4300, 830]) close(inversionMz(t1, [between, second], sequence), 0, 8);
+  close(shiftFrequency(3), 434.3, 1);
+  const protocol = {
+    dimension: '2d',
+    fov: [240, 240],
+    matrix: [256, 256],
+    thickness: 5,
+    bandwidth: 200,
+    tr: 4000,
+  };
+  const doubled = compareProtocols(protocol, { ...protocol, averages: 2 });
+  close(doubled.snr, Math.SQRT2, 12);
+  assert.equal(doubled.time.protocol, 2 * doubled.time.reference);
 });
 
 test('the database ships every record of its source file', () => {

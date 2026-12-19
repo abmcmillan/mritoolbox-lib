@@ -9,6 +9,9 @@
 import type { ContrastInput } from './contrast.js';
 import type { MprageSequence, MprageTissue } from './epg.js';
 import { MODELS, type FitOptions, type ModelId } from './fit/models.js';
+import type { InversionSequence } from './inversion.js';
+import type { Protocol, ProtocolSignal } from './protocol.js';
+import type { BandwidthUnit } from './shift.js';
 import type { Tissue } from './signal.js';
 
 export interface Check {
@@ -156,6 +159,119 @@ export function checkFit(modelId: ModelId, x: ArrayLike<number>, options: FitOpt
           `A flip angle of ${max}° is above 90°, which is unusual for variable flip angle T1 mapping. Check that the angles are in degrees.`,
         );
       break;
+  }
+  return check;
+}
+
+/** `t1` holds the T1 of every tissue to null: one, or two for double inversion. */
+export function checkInversion(t1: readonly number[], sequence: InversionSequence): Check {
+  const check: Check = { errors: [], warnings: [] };
+  const { tr, readout = 0, efficiency = 1 } = sequence;
+  if (!t1.every(positive)) check.errors.push('T1 must be greater than zero.');
+  else if (t1.length === 2) {
+    const [a, b] = t1 as [number, number];
+    if (a === b) check.errors.push('The two tissues to null must have different T1 values.');
+    else if (Math.abs(a - b) < 0.1 * Math.max(a, b))
+      check.warnings.push(
+        `The two T1 values (${ms(a)} and ${ms(b)}) are within 10% of each other, so a single inversion between their nulls may serve as well.`,
+      );
+  }
+  if (!(tr > 0)) check.errors.push('TR must be greater than zero.');
+  if (!(Number.isFinite(readout) && readout >= 0))
+    check.errors.push('The readout duration cannot be negative.');
+  else if (tr > 0 && readout >= tr)
+    check.errors.push(`The readout (${ms(readout)}) must be shorter than TR (${ms(tr)}).`);
+  if (!(efficiency > 0.5 && efficiency <= 1))
+    check.errors.push(
+      'The inversion efficiency must be greater than 0.5 and at most 1: at 0.5 or less the magnetisation never becomes negative, so there is no null.',
+    );
+  else if (efficiency < 0.8)
+    check.warnings.push(
+      `An inversion efficiency of ${efficiency} is low; inversion pulses usually reach 0.9 or more.`,
+    );
+  return check;
+}
+
+export function checkField(b0: number, ppm: number): Check {
+  const check: Check = { errors: [], warnings: [] };
+  if (!positive(b0)) check.errors.push('The field strength must be greater than zero.');
+  else if (b0 > 25)
+    check.warnings.push(`A field strength of ${b0} T is very high. Check that it is in tesla.`);
+  if (!positive(ppm)) check.errors.push('The chemical shift must be greater than zero.');
+  return check;
+}
+
+export function checkBandwidth(
+  value: number,
+  unit: BandwidthUnit,
+  matrix: number,
+  differenceHz: number,
+): Check {
+  const check: Check = { errors: [], warnings: [] };
+  if (!['hz-per-pixel', 'total-khz', 'half-khz', 'shift-pixels'].includes(unit))
+    check.errors.push(`Unknown bandwidth unit "${String(unit)}".`);
+  if (!positive(value))
+    check.errors.push(
+      unit === 'shift-pixels'
+        ? 'The fat-water shift must be greater than zero.'
+        : 'The bandwidth must be greater than zero.',
+    );
+  if (!Number.isInteger(matrix) || matrix < 1)
+    check.errors.push('The readout matrix must be a whole number of pixels, at least 1.');
+  if (!positive(differenceHz))
+    check.errors.push('The fat-water frequency difference must be greater than zero.');
+  return check;
+}
+
+export function checkProtocol(protocol: Protocol, name: string, signal?: ProtocolSignal): Check {
+  const check: Check = { errors: [], warnings: [] };
+  const p = protocol;
+  const needPositive = (value: number, what: string): void => {
+    if (!positive(value)) check.errors.push(`${what} of ${name} must be greater than zero.`);
+  };
+  const needCount = (value: number, what: string): void => {
+    if (!Number.isInteger(value) || value < 1)
+      check.errors.push(`${what} of ${name} must be a whole number, at least 1.`);
+  };
+  needPositive(p.fov[0], 'The readout field of view');
+  needPositive(p.fov[1], 'The phase field of view');
+  needCount(p.matrix[0], 'The readout matrix');
+  needCount(p.matrix[1], 'The phase matrix');
+  needPositive(
+    p.thickness,
+    p.dimension === '3d' ? 'The partition thickness' : 'The slice thickness',
+  );
+  if (p.dimension === '3d') needCount(p.partitions ?? 1, 'The number of partitions');
+  else needCount(p.passes ?? 1, 'The number of passes');
+  // Half averages exist (NEX 0.5 is partial Fourier by another name), so any positive number is allowed.
+  needPositive(p.averages ?? 1, 'The number of averages');
+  needPositive(p.bandwidth, 'The bandwidth');
+  needPositive(p.tr, 'TR');
+  const echoTrain = p.echoTrain ?? 1;
+  needCount(echoTrain, 'The echo train length');
+  const partialFourier = p.partialFourier ?? 1;
+  if (!(partialFourier > 0.5 && partialFourier <= 1))
+    check.errors.push(`Partial Fourier of ${name} must be greater than 0.5 and at most 1.`);
+  if (!((p.acceleration ?? 1) >= 1 && Number.isFinite(p.acceleration ?? 1)))
+    check.errors.push(`The acceleration of ${name} must be at least 1.`);
+  if (!((p.gFactor ?? 1) >= 1 && Number.isFinite(p.gFactor ?? 1)))
+    check.errors.push(`The g-factor of ${name} must be at least 1.`);
+  if (check.errors.length === 0) {
+    const readout = (1000 / p.bandwidth) * echoTrain;
+    if (readout >= p.tr)
+      check.errors.push(
+        `The readout of ${name} does not fit in TR: ${echoTrain === 1 ? 'one echo' : `${echoTrain} echoes`} at ${Number(p.bandwidth.toPrecision(6))} Hz per pixel take${echoTrain === 1 ? 's' : ''} ${ms(Number(readout.toPrecision(3)))} and TR is ${ms(p.tr)}.`,
+      );
+  }
+  if (signal) {
+    checkTissue(signal.tissue, 'the tissue', signal.sequence === 'gre' ? 'T2*' : 'T2', check);
+    const { te, flipAngle } = p;
+    if (te === undefined || !(Number.isFinite(te) && te >= 0))
+      check.errors.push(`TE of ${name} is needed for the signal model and cannot be negative.`);
+    else if (positive(p.tr) && te >= p.tr)
+      check.errors.push(`TE of ${name} (${ms(te)}) must be shorter than TR (${ms(p.tr)}).`);
+    if (signal.sequence === 'gre' && !(flipAngle !== undefined && flipAngle > 0 && flipAngle < 180))
+      check.errors.push(`The flip angle of ${name} must be greater than 0° and less than 180°.`);
   }
   return check;
 }

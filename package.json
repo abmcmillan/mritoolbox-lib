@@ -1,7 +1,7 @@
 {
   "name": "mritoolbox",
-  "version": "3.1.2",
-  "description": "MRI calculations from mritoolbox.com: Ernst angle, contrast optimisation, relaxation curve fitting, MP-RAGE simulation and a database of published T1 and T2 values.",
+  "version": "3.2.0",
+  "description": "MRI calculations from mritoolbox.com: Ernst angle, contrast optimisation, inversion times, fat-water shift, SNR and scan time, relaxation curve fitting, MP-RAGE simulation and a database of published T1 and T2 values.",
   "keywords": [
     "mri",
     "relaxometry",
@@ -10,7 +10,10 @@
     "ernst angle",
     "curve fitting",
     "mp-rage",
-    "epg"
+    "epg",
+    "inversion recovery",
+    "chemical shift",
+    "snr"
   ],
   "homepage": "https://github.com/abmcmillan/mritoolbox-lib#readme",
   "bugs": {

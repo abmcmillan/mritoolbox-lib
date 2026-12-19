@@ -32,6 +32,34 @@ export {
   type MprageTissue,
 } from './epg.js';
 export {
+  doubleInversionTimes,
+  inversionMz,
+  nullingTime,
+  type DoubleInversion,
+  type InversionSequence,
+} from './inversion.js';
+export {
+  FAT_WATER_PPM,
+  GAMMA_BAR,
+  convertBandwidth,
+  fatWaterSignal,
+  larmorFrequency,
+  phaseEchoTimes,
+  shiftFrequency,
+  type Bandwidth,
+  type BandwidthUnit,
+} from './shift.js';
+export {
+  compareProtocols,
+  protocolSignal,
+  scanTime,
+  voxelSize,
+  type Protocol,
+  type ProtocolComparison,
+  type ProtocolSignal,
+  type SnrFactors,
+} from './protocol.js';
+export {
   DEFAULT_MODEL,
   MODELS,
   MODEL_ORDER,
@@ -54,9 +82,13 @@ export {
 export {
   InvalidInputError,
   assertValid,
+  checkBandwidth,
   checkContrast,
+  checkField,
   checkFit,
+  checkInversion,
   checkMprage,
+  checkProtocol,
   type Check,
 } from './validate.js';
 export {

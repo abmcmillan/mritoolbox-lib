@@ -1,9 +1,10 @@
 # mritoolbox
 
 The calculations behind [mritoolbox.com](https://www.mritoolbox.com), as a
-dependency-free ES module: Ernst angle, contrast optimisation, relaxation
-curve fitting, MP-RAGE simulation and a database of published T1 and T2
-values. It runs in Node 20+, Deno, Bun, browsers and workers.
+dependency-free ES module: Ernst angle, contrast optimisation, inversion
+times, fat-water shift and bandwidth, SNR and scan time, relaxation curve
+fitting, MP-RAGE simulation and a database of published T1 and T2 values. It
+runs in Node 20+, Deno, Bun, browsers and workers.
 
 [mritoolbox.com](https://www.mritoolbox.com) is built on this library: the
 site's calculators, curve fitting, parametric mapping, MP-RAGE simulator and
@@ -34,7 +35,7 @@ Or build it from a clone:
 git clone https://github.com/abmcmillan/mritoolbox-lib.git
 cd mritoolbox-lib
 npm ci          # installs the compiler and builds dist/
-npm pack        # optional: mritoolbox-3.1.1.tgz, for `npm install ./mritoolbox-3.1.1.tgz`
+npm pack        # optional: mritoolbox-3.2.0.tgz, for `npm install ./mritoolbox-3.2.0.tgz`
 ```
 
 However it is installed, it is imported as `mritoolbox`. It has no runtime
@@ -50,6 +51,9 @@ radians (multiply degrees by `DEG`).
 import {
   ernstAngleDeg,
   optimiseContrast,
+  nullingTime,
+  doubleInversionTimes,
+  compareProtocols,
   fitCurve,
   simulateMprage,
   searchDatabase,
@@ -70,6 +74,21 @@ const best = optimiseContrast({
 best.optimum; // degrees
 best.difference; // fraction of M0
 
+// Inversion time that nulls fat (STIR), and the delays that null CSF and white matter at once.
+nullingTime(382, { tr: 4000 }); // 265 ms
+const dir = doubleInversionTimes([4300, 830], { tr: 9000, readout: 300 });
+dir.between; // ms from the first inversion to the second
+dir.second; // ms from the second inversion to the excitation
+
+// SNR and scan time of a protocol with thinner slices, relative to a reference.
+const reference = {
+  dimension: '2d', fov: [240, 240], matrix: [256, 256], thickness: 5,
+  averages: 2, bandwidth: 200, tr: 4000, echoTrain: 16,
+};
+const change = compareProtocols(reference, { ...reference, thickness: 3, averages: 4 });
+change.snr; // 0.85 of the reference
+change.time.protocol; // ms
+
 // Fit T2 from echo times and signals.
 const fit = fitCurve({ model: 't2', x: [10, 20, 40, 80], y: [890, 790, 625, 390] });
 fit.value; // T2 in ms
@@ -88,15 +107,19 @@ import { fitCurve } from 'https://www.mritoolbox.com/lib/index.js';
 
 ## What is in it
 
-| Area          | Exports                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| Signal        | `ernstAngleDeg`, `spgrSignal`, `spinEchoSignal`, `inversionRecoverySignal`, `linspace`, `DEG` |
-| Contrast      | `optimiseContrast`, `maximise`                                                                |
-| Curve fitting | `fitCurve` (one call), `Fitter` (reusable, allocation-free), `evaluateModel`, `MODELS`        |
-| Mapping       | `createFitter`, `fitVoxels` for many voxels at once                                           |
-| MP-RAGE       | `simulateMprage`, `simulateMprageImage` (extended phase graphs)                               |
-| Input checks  | `checkContrast`, `checkFit`, `checkMprage`, `InvalidInputError`                               |
-| Database      | `DATABASE`, `RAW_DATABASE`, `searchDatabase`, `searchEntries`, `normalise`                    |
+| Area            | Exports                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Signal          | `ernstAngleDeg`, `spgrSignal`, `spinEchoSignal`, `inversionRecoverySignal`, `linspace`, `DEG`                                      |
+| Contrast        | `optimiseContrast`, `maximise`                                                                                                     |
+| Inversion times | `nullingTime` (STIR, FLAIR), `doubleInversionTimes`, `inversionMz`                                                                 |
+| Fat and water   | `shiftFrequency`, `phaseEchoTimes`, `fatWaterSignal`, `larmorFrequency`, `FAT_WATER_PPM`, `GAMMA_BAR`                              |
+| Bandwidth       | `convertBandwidth` (Hz per pixel, total or ± kHz, fat-water shift in pixels)                                                       |
+| SNR and time    | `compareProtocols`, `scanTime`, `voxelSize`, `protocolSignal`                                                                      |
+| Curve fitting   | `fitCurve` (one call), `Fitter` (reusable, allocation-free), `evaluateModel`, `MODELS`                                             |
+| Mapping         | `createFitter`, `fitVoxels` for many voxels at once                                                                                |
+| MP-RAGE         | `simulateMprage`, `simulateMprageImage` (extended phase graphs)                                                                    |
+| Input checks    | `checkContrast`, `checkInversion`, `checkField`, `checkBandwidth`, `checkProtocol`, `checkFit`, `checkMprage`, `InvalidInputError` |
+| Database        | `DATABASE`, `RAW_DATABASE`, `searchDatabase`, `searchEntries`, `normalise`                                                         |
 
 Curve-fitting models: `t2` (mono-exponential, also T2\*), `dwi` (ADC), `t1ir`
 (inversion recovery), `t1ir-a` (inversion recovery with fitted inversion
@@ -264,9 +287,9 @@ no npm token is stored anywhere, and npm records where each version was built
 with two-factor authentication, so nothing reaches npm from GitHub alone.
 
 ```sh
-npm version 3.2.0             # sets the version in package.json and package-lock.json, commits, tags v3.2.0
+npm version 3.3.0             # sets the version in package.json and package-lock.json, commits, tags v3.3.0
 git push --follow-tags
-gh release create v3.2.0 --generate-notes
+gh release create v3.3.0 --generate-notes
 ```
 
 The workflow checks that the tag matches `package.json`, then runs
